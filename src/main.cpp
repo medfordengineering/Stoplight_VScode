@@ -1,15 +1,21 @@
-/* References: 
-https://randomnerdtutorials.com/stepper-motor-esp32-web-server/
-Add EDT
+/*
+tm_sec	int	Seconds after the minute	0–60 (allows for a leap second)
+tm_min	int	Minutes after the hour	0–59
+tm_hour	int	Hours since midnight	0–23
+tm_mday	int	Day of the month	1–31
+tm_mon	int	Months since January	0–11 (0 = January)
+tm_year	int	Years since 1900	e.g., 126 represents 2026
+tm_wday	int	Days since Sunday	0–6 (0 = Sunday)
+tm_yday	int	Days since January 1	0–365 (0 = Jan 1)
+tm_isdst	int	Daylight Saving Time flag	> 0 (active), 0 (inactive), < 0 (unknown)
 */
 
-//#include <ESP8266WiFi.h>
 #include <WiFi.h>
-//#include <ESPAsyncTCP.h>
-#include <AsyncTCP.h>
+#include "time.h"
+//#include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
-#include <NTPClient.h>
-#include <WiFiUdp.h>
+//#include <NTPClient.h>
+//#include <WiFiUdp.h>
 //#include <SPIFFS.h>
 #include <LittleFS.h>
 
@@ -66,19 +72,26 @@ Add EDT
 #define EA 3  // Extended advisory
 
 //bool dst_state;
+uint8_t current_minute;
+uint8_t current_hour;
+uint8_t current_second;
+int8_t current_dst;
+
 
 // The initial state of savings time is unknown
-uint8_t est_state = NOTSET;
+//uint8_t est_state = NOTSET;
 
 // Default to EST for the inital savings time
-const long utcOffsetInSeconds = EST;
+//const long utcOffsetInSeconds = EST;
 
 // Should show host name network but this does not work yet
 String hostname = "Stoplight V105";
 
 AsyncWebServer server(80);
-WiFiUDP ntpUDP;
-NTPClient timeClient(ntpUDP, "pool.ntp.org", utcOffsetInSeconds);
+
+
+//WiFiUDP ntpUDP;
+//NTPClient timeClient(ntpUDP, "pool.ntp.org", utcOffsetInSeconds);
 
 const char* HTML_FORM_1 = "sch";
 //const char* HTML_FORM_2 = "dst";
@@ -251,6 +264,45 @@ uint8_t schedules[72][2]{
   { 14, 33 },  // #71: 858
 };
 
+String processor(const String& );
+
+void setTimezone(String timezone)
+{
+  Serial.printf("  Setting Timezone to %s\n", timezone.c_str());
+  setenv("TZ", timezone.c_str(), 1); //  Now adjust the TZ.  Clock settings are adjusted to show the new local time
+  tzset();
+}
+
+void initTime(String timezone)
+{
+  struct tm timeinfo;
+
+  Serial.println("Setting up time");
+  configTime(0, 0, "pool.ntp.org"); // First connect to NTP server, with 0 TZ offset
+  if (!getLocalTime(&timeinfo))
+  {
+    Serial.println("  Failed to obtain time");
+    return;
+  }
+  Serial.println("  Got the time from NTP");
+  // Now we can set the real timezone
+  setTimezone(timezone);
+}
+void getCurrentTime()
+{
+  struct tm timeinfo;
+  if (!getLocalTime(&timeinfo))
+  {
+    Serial.println("Failed to obtain time 1");
+    return;
+  }
+  current_hour = timeinfo.tm_hour;
+  current_minute = timeinfo.tm_min;
+  current_second = timeinfo.tm_sec;
+  current_dst = timeinfo.tm_isdst;
+
+  Serial.printf("Time: %u:%u DST = %d\n", current_hour, current_minute, current_dst);
+}
 void turn_on(uint8_t color) {
   digitalWrite(GRN_LIGHT, OFF);
   digitalWrite(YEL_LIGHT, OFF);
@@ -272,7 +324,7 @@ uint16_t total_minutes(uint8_t hrs, uint8_t mns) {
 
 void setup() {
   Serial.begin(115200);
-
+Serial.setDebugOutput(true);
   //TRIED TO SET HOSTNMAME BUT FAILED
   // WiFi.mode(WIFI_STA);
   // WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE, INADDR_NONE);
@@ -288,6 +340,8 @@ void setup() {
   Serial.println("IP address: ");
   Serial.println(WiFi.localIP());
 
+  initTime("EST5EDT,M3.2.0,M11.1.0"); // Set for NY
+  getCurrentTime();
   // Start file system
   if (!LittleFS.begin()) {
     Serial.println("File system failed to initialize.");
@@ -355,7 +409,7 @@ void setup() {
   pinMode(RED_LIGHT, OUTPUT);
   pinMode(BUZZER, OUTPUT);
 
-  timeClient.begin();
+  //timeClient.begin();
 
   //while(1);
 
@@ -380,7 +434,7 @@ String processor(const String& var) {
   }
   if (var == "SET_DST") {
     // return dstState[daylightsavings.toInt()];
-    return estState[est_state];
+   // return estState[est_state];
   }
   if (var == "TIME") {
     char buf[12];
@@ -411,11 +465,12 @@ void loop() {
   if (WiFi.status() != WL_CONNECTED) ESP.restart();
 
   // Get time
-  timeClient.update();
-  hrs = timeClient.getHours();
-  mns = timeClient.getMinutes();
-  scs = timeClient.getSeconds();
-
+  //timeClient.update();
+  getCurrentTime();
+ // current_hrs = timeClient.getHours();
+ // current_mns = timeClient.getMinutes();
+ // scs = timeClient.getSeconds();
+/*
   // Day of week, month and day
   uint8_t dayofweek = timeClient.getDay();
   String formattedDate = timeClient.getFormattedDate();
@@ -446,14 +501,14 @@ void loop() {
       est_state = true;
     }
   }
-
-  uint16_t minuteTime = total_minutes(hrs, mns);
+*/
+  uint16_t minuteTime = total_minutes(current_hour, current_minute);
 
   delay(500);
 
   //Serial.printf("%02d:%02d:%02d:%02d:%02d:%s:%02d:%02d\n", hrs, mns, scs, minuteTime, sch_index, stateNames[state], sch_str, sch_end);
 
-  Serial.printf("%02d:%02d:%02d %s\n", hrs, mns, scs, stateNames[state]);
+  Serial.printf("%02d:%02d:%02d %s\n", current_hour, current_minute, current_second,  stateNames[state]);
 
   switch (state) {
     case NOSTATE:

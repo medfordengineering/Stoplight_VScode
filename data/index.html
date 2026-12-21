@@ -1,30 +1,48 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>ESP32 Web Server</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" type="text/css" href="style.css">
+  <title>Stoplight Schedule Controller</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" type="text/css" href="styles.css">
+  <meta http-equiv="refresh" content="10">
 </head>
-<body>
-  <h1>Giant Word Clock Colors</h1>
-  <p>Selected Color: <strong> %SEASONS%</strong></p>
-  <div>
-  <p><a href="/Spring"><button class="btn btn-season" style="--bg: #3b7245;">Spring</button></a></p>
-  <p><a href="/Summer"><button class="btn btn-season" style="--bg: #e0a524;">Summer</button></a></p>
-  <p><a href="/Fall"><button class="btn btn-season" style="--bg: #8c3a0a;">Fall</button></a></p>
-  <p><a href="/Winter"><button class="btn btn-season" style="--bg: #148399;">Winter</button></a></p>
-  </div>
 
-  <h1>Holiday Colors</h1>
-<p>Selected Color: <strong> %HOLIDAY%</strong></p>
-  <div>
-  <p><a href="/Valentines"><button class="btn btn-holiday" style="--bg: #ef59b0;">Valentines Day</button></a></p>
-  <p><a href="/Easter"><button class="btn btn-holiday" style="--bg: #59f275;">Easter</button></a></p>
-  <p><a href="/Julyfourth"><button class="btn btn-holiday" style="--bg: #391ae8;">July 4th</button></a></p>
-  <p><a href="/Thanksgiving"><button class="btn btn-holiday" style="--bg: #e3a725;">Thanksgiving</button></a></p>
-  <p><a href="/Halloween"><button class="btn btn-holiday" style="--bg: #e88923;">Halloween</button></a></p>
-  <p><a href="/Christmas"><button class="btn btn-holiday" style="--bg: #06f532;">Christmas</button></a></p>
+<body>
+  <h1>Stoplight Schedule Controller</h1>
+  <h2>Electrical</h2>
+  <h2>Room V203</h2>
+
+  <h3>%SET_SCHEDULE% (%SET_DST%)</h3>
+<h3>%TIME%</h3>
+<h3>%PERIOD%</h3>
+<h3>%STATE%</h3>
+  <br>
+  <div class="form-container">
+    <form action="/" method="POST">
+      <fieldset>
+        <legend>Bell Schedule</legend>
+        <br>
+        <label><input type="radio" name="sch" value="0" %CHECK0% />
+          Regular Schedule</label><br><br>
+
+        <label><input type="radio" name="sch" value="1" %CHECK1% />
+          Early Release</label><br><br>
+
+        <label><input type="radio" name="sch" value="2" %CHECK2% />
+          Advisory Activity</label><br><br>
+
+        <label><input type="radio" name="sch" value="3" %CHECK3% />
+          Extended Advisory</label><br><br>
+
+        <div class="center">
+          <input type="submit" value="Submit">
+        </div>
+      </fieldset>
+    </form>
   </div>
+  <br> <br>
+
+
 </body>
+
 </html>
