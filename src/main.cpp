@@ -67,25 +67,14 @@ AsyncWebServer server(80);
 
 Adafruit_MCP23X08 mcp;
 
-// const char *HTML_FORM_1 = "sch";
-
 // Get data from radio buttons on web interface: must match in html file
 const char *PARAM_INPUT_SHEDULE = "schedule";
 
-// extern const char *scheduleNames[];
-
-// CHECK
-// extern const char *stateNames[];
+//Names of possible states
 const char *stateNames[] = {"Not Set", "In Class", "Warning", "Passing", "Last Period", "Clean Up", "After School", "Period Reset", "Before School"};
-
-// extern const char *schRS[];
-// extern const char *schER[];
-// extern const char *schAA[];
 
 // Numeric value in ASCII of radio button submitted on the webserver
 String schedule;
-
-// bool newRequest = false;
 
 // Initial state when restarted
 uint8_t state = NOSTATE;
@@ -277,19 +266,19 @@ void getCurrentTime()
   current_minute = timeinfo.tm_min;
   current_second = timeinfo.tm_sec;
   current_dst = timeinfo.tm_isdst;
-
-  // Serial.printf("Time: %u:%u DST = %d\n", current_hour, current_minute, current_dst);
 }
 
+//Drive lights with MCP controller
 void turn_on(uint8_t color)
 {
- mcp.digitalWrite(GRN_LIGHT, OFF);
- mcp.digitalWrite(YEL_LIGHT, OFF);
+  mcp.digitalWrite(GRN_LIGHT, OFF);
+  mcp.digitalWrite(YEL_LIGHT, OFF);
   mcp.digitalWrite(RED_LIGHT, OFF);
- if (color != NOT_LIGHT) // If no color is sent, leave lights off
-   mcp.digitalWrite(color, ON);
+  if (color != NOT_LIGHT) // If no color is sent, leave lights off
+    mcp.digitalWrite(color, ON);
 }
 
+//WORK ON THIS
 void buzz(uint16_t duration)
 {
   digitalWrite(BUZZER, ON);
@@ -331,47 +320,31 @@ void setup()
   else
     Serial.println("File system initialized.");
 
-  
-
   if (!mcp.begin_I2C())
-  {
-    Serial.println("Error.");
-    while (1)
-      ;
-  }
+    Serial.println("MCP faliled.");
   else
-  {
     Serial.println("MCP started.");
-  }
 
   mcp.pinMode(GRN_LIGHT, OUTPUT);
   mcp.pinMode(RED_LIGHT, OUTPUT);
   mcp.pinMode(YEL_LIGHT, OUTPUT);
   mcp.pinMode(BUZZER, OUTPUT);
-  /*while (1)
-  {
-    mcp.digitalWrite(RED_LIGHT, HIGH);
-    delay(1000);
-    mcp.digitalWrite(RED_LIGHT, LOW);
-    delay(1000);
-  }*/
 
   // Route for root / web page
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
             {
-    //Serial.println("html");
+    Serial.println("GET request");
     request->send(LittleFS, "/index.html", String(), false, processor); });
 
   // Route to load style.css file
   server.on("/styles.css", HTTP_GET, [](AsyncWebServerRequest *request)
             {
-    Serial.println("css");
     request->send(LittleFS, "/styles.css", "text/css"); });
 
   // Load on form submission
   server.on("/", HTTP_POST, [](AsyncWebServerRequest *request)
             {
-    Serial.print("request");
+    Serial.print("POST request: ");
     int params = request->params();
     for (int i = 0; i < params; i++) {
       const AsyncWebParameter* p = request->getParam(i);
@@ -380,10 +353,8 @@ void setup()
           schedule = p->value().c_str();
           sch_str = sch_limits[schedule.toInt()][0];
           sch_end = sch_limits[schedule.toInt()][1];
-          //Serial.println(schedule);
+          Serial.println(schedule);
         }
-        
-       // newRequest = true;
       }
     }
     state = NOSTATE;
@@ -392,8 +363,6 @@ void setup()
   // Start server
   server.begin();
   Serial.println("HTTP server started");
-
- 
 }
 
 // Changed the char.Sechs to have the correct amount of periods and placement of events (Lunch, Advisory Activity, etc).
