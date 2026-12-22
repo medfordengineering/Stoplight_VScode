@@ -14,6 +14,7 @@ tm_isdst	int	Daylight Saving Time flag	> 0 (active), 0 (inactive), < 0 (unknown)
 #include "time.h"
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
+#include <Adafruit_MCP23X08.h>
 
 // FIX
 #define WIFI_SSID "EngineeringSubNet"
@@ -29,11 +30,11 @@ tm_isdst	int	Daylight Saving Time flag	> 0 (active), 0 (inactive), < 0 (unknown)
 #define PASS_BUZZ_DURATION 2000
 #define CLASS_BUZZ_DURATION 2000
 
-#define BUZZER 11
-#define GRN_LIGHT 3
-#define YEL_LIGHT 10
-#define RED_LIGHT 4
-#define NOT_LIGHT 0
+#define BUZZER 3
+#define GRN_LIGHT 2
+#define YEL_LIGHT 1
+#define RED_LIGHT 0
+#define NOT_LIGHT 4
 
 #define ON 1
 #define OFF 0
@@ -49,7 +50,7 @@ tm_isdst	int	Daylight Saving Time flag	> 0 (active), 0 (inactive), < 0 (unknown)
 #define PERIOD_RESET 7
 #define BEFORESCHOOL 8
 
-//Day division includes day_end, day_str, day_cln below
+// Day division includes day_end, day_str, day_cln below
 #define MIDNIGHT 0
 
 #define RS 0 // Regular schedule
@@ -64,54 +65,57 @@ int8_t current_dst;
 
 AsyncWebServer server(80);
 
-//const char *HTML_FORM_1 = "sch";
+Adafruit_MCP23X08 mcp;
 
-//Get data from radio buttons on web interface: must match in html file
+// const char *HTML_FORM_1 = "sch";
+
+// Get data from radio buttons on web interface: must match in html file
 const char *PARAM_INPUT_SHEDULE = "schedule";
 
-//extern const char *scheduleNames[];
+// extern const char *scheduleNames[];
 
 // CHECK
 // extern const char *stateNames[];
 const char *stateNames[] = {"Not Set", "In Class", "Warning", "Passing", "Last Period", "Clean Up", "After School", "Period Reset", "Before School"};
 
-//extern const char *schRS[];
-//extern const char *schER[];
-//extern const char *schAA[];
+// extern const char *schRS[];
+// extern const char *schER[];
+// extern const char *schAA[];
 
-//Numeric value in ASCII of radio button submitted on the webserver
+// Numeric value in ASCII of radio button submitted on the webserver
 String schedule;
 
-//bool newRequest = false;
+// bool newRequest = false;
 
-//Initial state when restarted
+// Initial state when restarted
 uint8_t state = NOSTATE;
 
-//Index values for the schedule array
-int8_t sch_index;  //The index value "period" within each of the schedule types
+// Index values for the schedule array
+int8_t sch_index;     // The index value "period" within each of the schedule types
 uint8_t sch_str = 0;  // The starting index value: 0 is the start of the regular schedule
 uint8_t sch_end = 17; // The ending index value for the regular schedule
-//TRY THIS!
-//sch_limits[0][1] for 17
+// TRY THIS!
+// sch_limits[0][1] for 17
 
-//Day divisions includes MIDNIGHT above
-uint16_t day_str;  //Start of day
-uint16_t day_end;  //End of day
-uint16_t day_cln;  //Cleaning
+// Day divisions includes MIDNIGHT above
+uint16_t day_str; // Start of day
+uint16_t day_end; // End of day
+uint16_t day_cln; // Cleaning
 
-//uint16_t period_str;
-//Time values in minutes for each period end, warning and next
+// uint16_t period_str;
+// Time values in minutes for each period end, warning and next
 uint16_t period_end;
 uint16_t period_wrn;
 uint16_t period_nxt;
 
-// Schedules indexes
+// Indexes for each of the four schedules
 uint8_t sch_limits[4][2]{
     {0, 17},   // Regular schedule
     {18, 33},  // Early release
     {34, 53},  // Advisory activity
     {54, 71}}; // Extended advisory
 
+// Schedule times
 uint8_t schedules[72][2]{
 
     // REGULAR TIME SCHEDULE:
@@ -237,10 +241,11 @@ uint8_t schedules[72][2]{
 
 String processor(const String &);
 
+// Set local time zone: NYC
 void setTimezone(String timezone)
 {
   Serial.printf("  Setting Timezone to %s\n", timezone.c_str());
-  setenv("TZ", timezone.c_str(), 1); //  Now adjust the TZ.  Clock settings are adjusted to show the new local time
+  setenv("TZ", timezone.c_str(), 1);
   tzset();
 }
 
@@ -256,9 +261,10 @@ void initTime(String timezone)
     return;
   }
   Serial.println("  Got the time from NTP");
-  // Now we can set the real timezone
+
   setTimezone(timezone);
 }
+
 void getCurrentTime()
 {
   struct tm timeinfo;
@@ -272,16 +278,16 @@ void getCurrentTime()
   current_second = timeinfo.tm_sec;
   current_dst = timeinfo.tm_isdst;
 
-  Serial.printf("Time: %u:%u DST = %d\n", current_hour, current_minute, current_dst);
+  // Serial.printf("Time: %u:%u DST = %d\n", current_hour, current_minute, current_dst);
 }
 
 void turn_on(uint8_t color)
 {
-  digitalWrite(GRN_LIGHT, OFF);
-  digitalWrite(YEL_LIGHT, OFF);
-  digitalWrite(RED_LIGHT, OFF);
-  if (color)
-    digitalWrite(color, ON);
+ mcp.digitalWrite(GRN_LIGHT, OFF);
+ mcp.digitalWrite(YEL_LIGHT, OFF);
+  mcp.digitalWrite(RED_LIGHT, OFF);
+ if (color != NOT_LIGHT) // If no color is sent, leave lights off
+   mcp.digitalWrite(color, ON);
 }
 
 void buzz(uint16_t duration)
@@ -325,6 +331,31 @@ void setup()
   else
     Serial.println("File system initialized.");
 
+  
+
+  if (!mcp.begin_I2C())
+  {
+    Serial.println("Error.");
+    while (1)
+      ;
+  }
+  else
+  {
+    Serial.println("MCP started.");
+  }
+
+  mcp.pinMode(GRN_LIGHT, OUTPUT);
+  mcp.pinMode(RED_LIGHT, OUTPUT);
+  mcp.pinMode(YEL_LIGHT, OUTPUT);
+  mcp.pinMode(BUZZER, OUTPUT);
+  /*while (1)
+  {
+    mcp.digitalWrite(RED_LIGHT, HIGH);
+    delay(1000);
+    mcp.digitalWrite(RED_LIGHT, LOW);
+    delay(1000);
+  }*/
+
   // Route for root / web page
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
             {
@@ -362,10 +393,7 @@ void setup()
   server.begin();
   Serial.println("HTTP server started");
 
-  pinMode(GRN_LIGHT, OUTPUT);
-  pinMode(YEL_LIGHT, OUTPUT);
-  pinMode(RED_LIGHT, OUTPUT);
-  pinMode(BUZZER, OUTPUT);
+ 
 }
 
 // Changed the char.Sechs to have the correct amount of periods and placement of events (Lunch, Advisory Activity, etc).
@@ -383,11 +411,7 @@ String processor(const String &var)
   {
     return scheduleNames[schedule.toInt()];
   }
-  if (var == "SET_DST")
-  {
-    // return dstState[daylightsavings.toInt()];
-    // return estState[est_state];
-  }
+
   if (var == "TIME")
   {
     char buf[12];
@@ -429,7 +453,7 @@ void loop()
 
   delay(500);
 
-  Serial.printf("%02d:%02d:%02d %s\n", current_hour, current_minute, current_second, stateNames[state]);
+  Serial.printf("Time: %02d:%02d:%02d %s\n", current_hour, current_minute, current_second, stateNames[state]);
 
   switch (state)
   {
@@ -459,7 +483,7 @@ void loop()
     break;
   // Based on block calculate start, end, warning and next period times in minutes
   case PERIOD_RESET:
-    //period_str = total_minutes(schedules[sch_index + 0][HOURS], schedules[sch_index + 0][MINUTES]);
+    // period_str = total_minutes(schedules[sch_index + 0][HOURS], schedules[sch_index + 0][MINUTES]);
     period_end = total_minutes(schedules[sch_index + 1][HOURS], schedules[sch_index + 1][MINUTES]);
     period_wrn = period_end - WARNING_TIME;
     period_nxt = total_minutes(schedules[sch_index + 2][HOURS], schedules[sch_index + 2][MINUTES]);
