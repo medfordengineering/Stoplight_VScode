@@ -49,6 +49,7 @@ tm_isdst	int	Daylight Saving Time flag	> 0 (active), 0 (inactive), < 0 (unknown)
 #define PERIOD_RESET 7
 #define BEFORESCHOOL 8
 
+//Day division includes day_end, day_str, day_cln below
 #define MIDNIGHT 0
 
 #define RS 0 // Regular schedule
@@ -56,62 +57,65 @@ tm_isdst	int	Daylight Saving Time flag	> 0 (active), 0 (inactive), < 0 (unknown)
 #define AA 2 // Advisory activity
 #define EA 3 // Extended advisory
 
-// bool dst_state;
 uint8_t current_minute;
 uint8_t current_hour;
 uint8_t current_second;
 int8_t current_dst;
 
-// Should show host name network but this does not work yet
-String hostname = "Stoplight V105";
-
 AsyncWebServer server(80);
 
-const char *HTML_FORM_1 = "sch";
+//const char *HTML_FORM_1 = "sch";
 
-extern const char *scheduleNames[];
+//Get data from radio buttons on web interface: must match in html file
+const char *PARAM_INPUT_SHEDULE = "schedule";
+
+//extern const char *scheduleNames[];
 
 // CHECK
-extern const char *stateNames[];
+// extern const char *stateNames[];
 const char *stateNames[] = {"Not Set", "In Class", "Warning", "Passing", "Last Period", "Clean Up", "After School", "Period Reset", "Before School"};
 
-extern const char *schRS[];
-extern const char *schER[];
-extern const char *schAA[];
+//extern const char *schRS[];
+//extern const char *schER[];
+//extern const char *schAA[];
 
+//Numeric value in ASCII of radio button submitted on the webserver
 String schedule;
 
-bool newRequest = false;
+//bool newRequest = false;
 
+//Initial state when restarted
 uint8_t state = NOSTATE;
 
-int8_t sch_index;
-uint8_t sch_str = 0;  // Defaults to regular schedule
-uint8_t sch_end = 17; // WHAT IS THIS NUMBER?
+//Index values for the schedule array
+int8_t sch_index;  //The index value "period" within each of the schedule types
+uint8_t sch_str = 0;  // The starting index value: 0 is the start of the regular schedule
+uint8_t sch_end = 17; // The ending index value for the regular schedule
+//TRY THIS!
+//sch_limits[0][1] for 17
 
-uint16_t day_str;
-uint16_t day_end;
-uint16_t day_cln;
+//Day divisions includes MIDNIGHT above
+uint16_t day_str;  //Start of day
+uint16_t day_end;  //End of day
+uint16_t day_cln;  //Cleaning
 
-uint16_t period_str;
+//uint16_t period_str;
+//Time values in minutes for each period end, warning and next
 uint16_t period_end;
 uint16_t period_wrn;
 uint16_t period_nxt;
 
-// Changed the old limits to the updated one.
+// Schedules indexes
 uint8_t sch_limits[4][2]{
-    {0, 17},
-    {18, 33},
-    {34, 53},
-    {54, 71}};
+    {0, 17},   // Regular schedule
+    {18, 33},  // Early release
+    {34, 53},  // Advisory activity
+    {54, 71}}; // Extended advisory
 
-// uint8_t hrs, mns, scs;
-
-// Added the 7th period to each bell schedule alongside updating the times for the bell.
 uint8_t schedules[72][2]{
 
     // REGULAR TIME SCHEDULE:
-    // Index (0-15)
+    // Index (0-17)
     //(ADVISORY)
     {7, 45}, // #0: 465 <- Index # and the conversion of hours and minutes to total minutes since 12:00 am
     {7, 48}, // #1: 469
@@ -141,7 +145,7 @@ uint8_t schedules[72][2]{
     {14, 33}, // #17: 858
 
     // EARLY RELEASE SCHEDULE:
-    // Index (16-29)
+    // Index (18-33)
     //(ADVISORY)
     {7, 45}, // #18: 465
     {7, 48}, // #19: 470
@@ -168,7 +172,7 @@ uint8_t schedules[72][2]{
     {12, 00}, // #33: 858
 
     // ADVISORY ACTIVITY SCHEDULE:
-    // Index (30-47)
+    // Index (34-53)
     //(ADVISORY)
     {7, 45}, // #34: 465
     {7, 49}, // #35: 470
@@ -201,7 +205,7 @@ uint8_t schedules[72][2]{
     {14, 33}, // #53: 858
 
     // EXTENDED ADVISORY SCHEDULE:
-    // Index (48-63)
+    // Index (54-71)
     //(ADVISORY)
     {7, 45}, // #54: 465
     {8, 15}, // #55: 495
@@ -270,6 +274,7 @@ void getCurrentTime()
 
   Serial.printf("Time: %u:%u DST = %d\n", current_hour, current_minute, current_dst);
 }
+
 void turn_on(uint8_t color)
 {
   digitalWrite(GRN_LIGHT, OFF);
@@ -310,6 +315,7 @@ void setup()
 
   initTime("EST5EDT,M3.2.0,M11.1.0"); // Set time code for NYC
   getCurrentTime();
+
   // Start file system
   if (!LittleFS.begin())
   {
@@ -319,11 +325,10 @@ void setup()
   else
     Serial.println("File system initialized.");
 
-
   // Route for root / web page
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
             {
-    Serial.println("html");
+    //Serial.println("html");
     request->send(LittleFS, "/index.html", String(), false, processor); });
 
   // Route to load style.css file
@@ -340,22 +345,14 @@ void setup()
     for (int i = 0; i < params; i++) {
       const AsyncWebParameter* p = request->getParam(i);
       if (p->isPost()) {
-        if (p->name() == HTML_FORM_1) {
+        if (p->name() == PARAM_INPUT_SHEDULE) {
           schedule = p->value().c_str();
           sch_str = sch_limits[schedule.toInt()][0];
           sch_end = sch_limits[schedule.toInt()][1];
           //Serial.println(schedule);
         }
-        // if (p->name() == HTML_FORM_2) {
-        //   daylightsavings = p->value().c_str();
-        //dst_state = daylightsavings.toInt();
-        //Serial.println(daylightsavings);
-        //  if (daylightsavings == "1")
-        //timeClient.setTimeOffset(EDT);
-        // else
-        //timeClient.setTimeOffset(EST);
-        //}
-        newRequest = true;
+        
+       // newRequest = true;
       }
     }
     state = NOSTATE;
@@ -369,7 +366,6 @@ void setup()
   pinMode(YEL_LIGHT, OUTPUT);
   pinMode(RED_LIGHT, OUTPUT);
   pinMode(BUZZER, OUTPUT);
-
 }
 
 // Changed the char.Sechs to have the correct amount of periods and placement of events (Lunch, Advisory Activity, etc).
@@ -377,7 +373,7 @@ String processor(const String &var)
 {
   const char *scheduleNames[] = {"Regular Schedule", "Early Release", "Advisory Activity", "Extended Advisory"};
   // const char* dstState[] = { "EST", "EDT" };
- // const char *estState[] = {"EDT", "EST"};
+  // const char *estState[] = {"EDT", "EST"};
   const char *schRS[] = {"Advisory", "Period 1", "Period 2", "Period 3", "Period 4", "Period 5", "Lunch", "Period 6", "Period 7"};
   const char *schER[] = {"Advisory", "Period 1", "Period 2", "Period 3", "Period 4", "Period 5", "Period 6", "Period 7"};
   const char *schAA[] = {"Advisory", "Period 1", "Period 2", "Period 3", "Advisory Activity", "Period 4", "Period 5", "Lunch", "Period 6", "Period 7"};
@@ -428,12 +424,10 @@ void loop()
   // Get time
   // timeClient.update();
   getCurrentTime();
-  
+
   uint16_t minuteTime = total_minutes(current_hour, current_minute);
 
   delay(500);
-
-  // Serial.printf("%02d:%02d:%02d:%02d:%02d:%s:%02d:%02d\n", hrs, mns, scs, minuteTime, sch_index, stateNames[state], sch_str, sch_end);
 
   Serial.printf("%02d:%02d:%02d %s\n", current_hour, current_minute, current_second, stateNames[state]);
 
@@ -465,7 +459,7 @@ void loop()
     break;
   // Based on block calculate start, end, warning and next period times in minutes
   case PERIOD_RESET:
-    period_str = total_minutes(schedules[sch_index + 0][HOURS], schedules[sch_index + 0][MINUTES]);
+    //period_str = total_minutes(schedules[sch_index + 0][HOURS], schedules[sch_index + 0][MINUTES]);
     period_end = total_minutes(schedules[sch_index + 1][HOURS], schedules[sch_index + 1][MINUTES]);
     period_wrn = period_end - WARNING_TIME;
     period_nxt = total_minutes(schedules[sch_index + 2][HOURS], schedules[sch_index + 2][MINUTES]);
